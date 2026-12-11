@@ -1,0 +1,108 @@
+# One-eyed demon, matched to the front-view reference.
+# Z-up, face toward -Y. Left side is a mirror of the right. Helpers start with _.
+#   sculta eval --strict --scene --out one-eyed-demon.glb --render front.png --view front --size 1024 one-eyed-demon.sculta
+
+units("cm")
+smooth(40)
+
+# Wing: u = c/48 root→tip, v = r/11 leading→trailing.
+# The trailing edge stays high between fingers and drops in a narrow spike
+# on c = 8,16,24,32,40 (cos period), which is the scalloped bat-wing silhouette.
+def wpt(r, c) = (
+  0.40 + 7.50 * (c / 48) - 0.48 * pow(c / 48, 6) + (r / 11) * 0.16 * sin(pi * c / 48),
+  0.30 + 1.35 * (c / 48) + 0.18 * sin(pi * r / 11) * sin(pi * c / 48),
+  (1 - r / 11) * (3.48 + 0.36 * (c / 48) + 1.70 * pow(c / 48, 7)) + (r / 11) * (2.15 + ((3.48 + 0.36 * (c / 48) + 1.70 * pow(c / 48, 7)) - 2.25) * pow(c / 48, 1.5)) - pow(r / 11, 1.7) * (1.85 * sin(pi * c / 48) * (0.42 + 0.58 * c / 48)) * pow(0.5 + 0.5 * cos(12 * pi * c / 48), 4)
+)
+
+wing_r = sheet([[wpt(r, c) for c in range(49)] for r in range(12)], 0.038) | mat("membrane", color=(0.40, 0.055, 0.10), roughness=0.7) | smooth(30)
+wing_l = wing_r | mirror(x, false)
+
+armbone_r = sweep([(0.028, 0), (0, 0.055), (-0.028, 0), (0, -0.055)], [wpt(0, c) for c in range(0, 49, 4)], scale_end=0.22) | move(0, -0.07, 0) | mat("bone", color=(0.09, 0.03, 0.045), roughness=0.45) | smooth(26)
+armbone_l = armbone_r | mirror(x, false)
+
+finger_r = [sweep([(0.016, 0), (0, 0.012), (-0.016, 0), (0, -0.012)], [wpt(0, c), wpt(6, c), wpt(11, c)], scale_end=0.28) for c in range(8, 48, 8)] | move(0, -0.06, 0) | mat("bone", color=(0.10, 0.035, 0.05), roughness=0.48) | smooth(24)
+finger_l = finger_r | mirror(x, false)
+
+tip_r = cone(0.034, 0.005, 0.52, segs=6) | rot(8, -48, 6) | move(wpt(0, 48)) | mat("bone", color=(0.08, 0.028, 0.04), roughness=0.4)
+tip_l = tip_r | mirror(x, false)
+
+# Body and head as one loft. The jaw flares under the eye for the grin.
+def ell(rx, ry) = [(rx * cos(2 * pi * i / 18), ry * sin(2 * pi * i / 18)) for i in range(18)]
+
+body = loft([
+  (1.02, ell(0.22, 0.18)),
+  (1.42, ell(0.46, 0.34)),
+  (1.95, ell(0.32, 0.26)),
+  (2.50, ell(0.42, 0.32)),
+  (3.00, ell(0.54, 0.38)),
+  (3.32, ell(0.40, 0.30)),
+  (3.58, ell(0.76, 0.50)),
+  (4.02, ell(0.82, 0.54)),
+  (4.52, ell(0.88, 0.58)),
+  (4.95, ell(0.62, 0.46)),
+  (5.38, ell(0.36, 0.30)),
+  (5.74, ell(0.13, 0.12))
+], segs=36) | mat("hide", color=(0.07, 0.05, 0.065), roughness=0.6) | smooth(58)
+
+# Broad flat ears (wide in X) plus the smaller crown tufts.
+ear_r = cone(0.28, 0.014, 1.85, segs=8) | scale(1.0, 0.2, 1) | rot(4, 12, -8) | move(0.34, -0.04, 6.05) | mat("hide", color=(0.065, 0.048, 0.06), roughness=0.55) | smooth(35)
+ear_l = ear_r | mirror(x, false)
+horn_r = cone(0.11, 0.01, 1.05, segs=7) | scale(1, 0.28, 1) | rot(-6, 28, 16) | move(0.58, 0.02, 5.40) | mat("hide", color=(0.065, 0.048, 0.06), roughness=0.55) | smooth(32)
+horn_l = horn_r | mirror(x, false)
+tuft_r = cone(0.07, 0.008, 0.72, segs=6) | scale(1, 0.3, 1) | rot(8, 16, 8) | move(0.16, 0.02, 5.85) | mat("hide", color=(0.065, 0.048, 0.06), roughness=0.55)
+tuft_l = tuft_r | mirror(x, false)
+crest = cone(0.08, 0.008, 0.85, segs=6) | scale(1, 0.32, 1) | move(0, 0.02, 5.95) | mat("hide", color=(0.065, 0.048, 0.06), roughness=0.55)
+
+# The eye sits on the face, proud of the head, with a vertical slit pupil.
+eye = sphere(0.60, segs=48, rings=28) | scale(0.98, 0.42, 1.12) | move(0, -0.50, 4.64) | mat("eye", color=(0.95, 0.02, 0.012), emissive=(1.0, 0.03, 0.0), emissive_strength=0.5, roughness=0.16) | smooth(75)
+pupil = sphere(0.50, segs=28, rings=16) | scale(0.07, 0.22, 0.92) | move(0, -0.74, 4.62) | mat("pupil", color=(0.01, 0.0, 0.008), roughness=0.1) | smooth(60)
+glint = sphere(0.042, segs=12, rings=8) | move(-0.18, -0.78, 4.92) | mat("glint", color=(1, 0.97, 0.95), emissive=(1, 0.94, 0.9), emissive_strength=1.8, roughness=0.08)
+
+# Red mouth behind a row of white fangs. Upper teeth hang, lower teeth rise between them.
+def spt(i) = (0.78 * sin((i / 8 - 0.5) * 2.15), -0.54, 3.55 + 0.34 * pow(abs(i / 8 - 0.5) * 1.86, 1.15))
+maw = tube([spt(i) for i in range(9)], r=0.07, segs=8) | mat("maw", color=(0.7, 0.035, 0.04), emissive=(0.55, 0.02, 0.015), emissive_strength=0.45, roughness=0.4) | smooth(30)
+
+def uang(i) = (i / 8 - 0.5) * 2.15
+def uh(i) = 0.28 + 0.14 * sin(pi * abs(i - 4) / 4)
+def utooth(i) = cone(0.01, 0.062, uh(i), segs=6) | scale(1, 0.16, 1) | rot(0, 0, uang(i) * -10) | move(0.80 * sin(uang(i)), -0.62, 3.52 + 0.36 * pow(abs(uang(i)) / 1.075, 1.15) - uh(i) * 0.28)
+
+def lang(i) = ((i + 0.5) / 8 - 0.5) * 2.15
+def lh(i) = 0.16 + 0.06 * sin(pi * abs(i - 3.5) / 4)
+def ltooth(i) = cone(0.044, 0.008, lh(i), segs=6) | scale(1, 0.16, 1) | rot(0, 0, lang(i) * -8) | move(0.74 * sin(lang(i)), -0.60, 3.40 + 0.30 * pow(abs(lang(i)) / 1.075, 1.15) + lh(i) * 0.18)
+
+teeth_up = [utooth(i) for i in range(9)] | mat("tooth", color=(0.98, 0.96, 0.93), emissive=(0.35, 0.32, 0.28), emissive_strength=0.45, roughness=0.22) | smooth(20)
+teeth_lo = [ltooth(i) for i in range(8)] | mat("tooth", color=(0.96, 0.93, 0.88), emissive=(0.28, 0.25, 0.22), emissive_strength=0.4, roughness=0.24) | smooth(20)
+
+# Long thin arms ending in a spread claw.
+arm_r = sweep([(0.085, 0), (0, 0.055), (-0.085, 0), (0, -0.055)], [(0.42, -0.10, 3.22), (1.08, -0.22, 2.25), (0.90, -0.40, 1.38), (0.74, -0.50, 1.00)], scale_end=0.5) | mat("hide", color=(0.07, 0.05, 0.065), roughness=0.58) | smooth(45)
+arm_l = arm_r | mirror(x, false)
+
+_palm_r = sphere(0.16, segs=14, rings=10) | scale(1.2, 0.5, 1.15) | move(0.72, -0.56, 0.90)
+_claw_a = cone(0.006, 0.032, 0.95, segs=5) | rot(28, 26, 6) | move(1.05, -0.66, 0.52)
+_claw_b = cone(0.006, 0.034, 1.05, segs=5) | rot(24, 2, 0) | move(0.78, -0.72, 0.42)
+_claw_c = cone(0.005, 0.030, 0.88, segs=5) | rot(26, -24, -6) | move(0.52, -0.64, 0.55)
+_thumb_r = cone(0.005, 0.024, 0.40, segs=5) | rot(50, 36, 18) | move(0.50, -0.50, 0.98)
+hand_r = union([_palm_r, _claw_a, _claw_b, _claw_c, _thumb_r]) | move(0, 0, 0.16) | mat("hide", color=(0.065, 0.048, 0.06), roughness=0.5) | smooth(28)
+hand_l = hand_r | mirror(x, false)
+
+# Digitigrade legs and a three-toed foot.
+leg_r = sweep([(0.12, 0), (0, 0.08), (-0.12, 0), (0, -0.08)], [(0.24, 0.0, 1.55), (0.40, -0.22, 0.92), (0.36, 0.10, 0.38), (0.42, -0.08, 0.14)], scale_end=0.55) | mat("hide", color=(0.07, 0.05, 0.065), roughness=0.58) | smooth(45)
+leg_l = leg_r | mirror(x, false)
+
+_paw_r = sphere(0.14, segs=12, rings=8) | scale(1.35, 1.55, 0.48) | move(0.44, -0.28, 0.12)
+_toe_a = cone(0.005, 0.022, 0.36, segs=5) | rot(58, 24, 0) | move(0.64, -0.50, 0.13)
+_toe_b = cone(0.005, 0.024, 0.40, segs=5) | rot(62, 0, 0) | move(0.46, -0.58, 0.12)
+_toe_c = cone(0.005, 0.020, 0.32, segs=5) | rot(56, -24, 0) | move(0.28, -0.48, 0.13)
+_spur_r = cone(0.004, 0.016, 0.24, segs=5) | rot(115, 8, 0) | move(0.38, 0.05, 0.16)
+foot_r = union([_paw_r, _toe_a, _toe_b, _toe_c, _spur_r]) | mat("hide", color=(0.065, 0.048, 0.06), roughness=0.5) | smooth(26)
+foot_l = foot_r | mirror(x, false)
+
+# Glowing cracks on the chest and down the arms.
+vein_c = tube([(0.0, -0.48, 2.15), (0.05, -0.56, 2.55), (-0.04, -0.58, 2.95), (0.03, -0.52, 3.32)], r=0.022, segs=7) | mat("vein", color=(0.9, 0.05, 0.04), emissive=(1.0, 0.06, 0.03), emissive_strength=1.0, roughness=0.28)
+vein_r = union([
+  tube([(0.08, -0.52, 2.75), (0.30, -0.50, 3.10), (0.52, -0.32, 3.28)], r=0.016, segs=6),
+  tube([(0.06, -0.50, 2.40), (0.24, -0.46, 2.05), (0.12, -0.42, 1.70)], r=0.014, segs=6),
+  tube([(0.12, -0.50, 2.60), (0.40, -0.40, 2.30), (0.70, -0.34, 1.95), (0.82, -0.46, 1.45)], r=0.014, segs=6),
+  tube([(0.50, -0.24, 3.10), (0.78, -0.32, 2.50), (0.88, -0.44, 1.95)], r=0.013, segs=6)
+]) | mat("vein", color=(0.9, 0.05, 0.04), emissive=(1.0, 0.06, 0.03), emissive_strength=1.0, roughness=0.28)
+vein_l = vein_r | mirror(x, false)
