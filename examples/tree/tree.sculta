@@ -1,0 +1,147 @@
+# Procedural deciduous tree, metres, Z-up.
+#
+# One revolved trunk, then shared watertight prototypes placed with inst():
+# tapered limbs (sweep along a bezier, with two forked twigs), buttress roots,
+# and three leaf colours scattered on a golden-angle spiral inside an egg-shaped
+# crown. rand() is a pure hash, so the same script always builds the same tree.
+# Regenerate with:
+#   sculta eval --strict --scene --out tree.glb --render preview-iso.png --view iso tree.sculta
+smooth(48)
+
+def ring(n, r) = [(r * cos(2 * pi * k / n), r * sin(2 * pi * k / n)) for k in range(n)]
+
+trunk = revolve([
+  (0.00, 0.00),
+  (0.78, 0.00),
+  (0.62, 0.12),
+  (0.42, 0.38),
+  (0.32, 0.90),
+  (0.25, 1.70),
+  (0.21, 2.70),
+  (0.17, 3.80),
+  (0.12, 4.80),
+  (0.07, 5.55),
+  (0.00, 5.78)
+], segs=28)
+  | mat("bark", color=(0.48, 0.31, 0.16), roughness=0.94)
+  | group("tree/wood")
+
+# Limb along +X. The path starts inside the trunk; forks rise into the crown.
+# ry pitch droops (positive) or lifts (negative); rz yaw spins around the trunk.
+_bough = sweep(ring(10, 0.15), bezier([(-0.24, 0, 0), (0.48, 0.03, 0.26), (1.05, -0.04, 0.58), (1.62, 0.05, 0.92)], segs=14), scale_end=0.34)
+  | add(sweep(ring(8, 0.072), bezier([(0.70, 0, 0.38), (0.98, 0.22, 0.70), (1.18, 0.36, 1.02), (1.30, 0.40, 1.28)], segs=8), scale_end=0.36))
+  | add(sweep(ring(8, 0.064), bezier([(0.92, 0, 0.50), (1.18, -0.22, 0.82), (1.38, -0.30, 1.12), (1.46, -0.26, 1.36)], segs=8), scale_end=0.34))
+  | mat("bark_limb", color=(0.40, 0.26, 0.14), roughness=0.93)
+
+_root = sweep(ring(14, 0.22), bezier([(-0.50, 0, 0.03), (0.18, 0.02, 0.05), (0.58, -0.02, 0.06), (1.08, 0.03, 0.05)], segs=10), scale_end=0.32)
+  | mat("bark_root", color=(0.34, 0.21, 0.12), roughness=0.97)
+
+n_low = 6
+n_high = 7
+n_root = 5
+
+def yaw_low(i) = i * 60 + 24 * (rand(i, 1) - 0.5)
+def pitch_low(i) = 8 + 8 * rand(i, 2)
+def scale_low(i) = 1.05 + 0.22 * rand(i, 3)
+def z_low(i) = 2.05 + 0.22 * rand(i, 4)
+
+def yaw_high(i) = 20 + i * 360 / n_high + 16 * (rand(i, 5) - 0.5)
+def pitch_high(i) = -14 - 14 * rand(i, 6)
+def scale_high(i) = 0.74 + 0.26 * rand(i, 7)
+def z_high(i) = 3.55 + 0.32 * rand(i, 8)
+
+# World position of a point (lx, 0, lz) on a limb after scale, pitch, yaw, and base height.
+def tip_at(yaw, pitch, sc, z0, lx, lz) = (
+  (lx * sc * cos(pitch * pi / 180) + lz * sc * sin(pitch * pi / 180)) * cos(yaw * pi / 180),
+  (lx * sc * cos(pitch * pi / 180) + lz * sc * sin(pitch * pi / 180)) * sin(yaw * pi / 180),
+  z0 - lx * sc * sin(pitch * pi / 180) + lz * sc * cos(pitch * pi / 180)
+)
+
+inst(_bough,
+  at=[(0, 0, z_low(i)) for i in range(n_low)],
+  rot=[(0, pitch_low(i), yaw_low(i)) for i in range(n_low)],
+  scale=[scale_low(i) for i in range(n_low)],
+  group="tree/wood",
+  name="bough_low")
+
+inst(_bough,
+  at=[(0, 0, z_high(i)) for i in range(n_high)],
+  rot=[(0, pitch_high(i), yaw_high(i)) for i in range(n_high)],
+  scale=[scale_high(i) for i in range(n_high)],
+  group="tree/wood",
+  name="bough_high")
+
+inst(_root,
+  at=[(0, 0, 0.14) for i in range(n_root)],
+  rot=[(0, 4, i * 72 + 14 * (rand(i, 11) - 0.5)) for i in range(n_root)],
+  scale=[0.88 + 0.28 * rand(i, 13) for i in range(n_root)],
+  group="tree/wood",
+  name="root")
+
+def clump(name, cr, cg, cb) = sphere(0.56, segs=16, rings=10)
+  | add(sphere(0.42, segs=12, rings=8), at=(0.32, 0.10, 0.05))
+  | add(sphere(0.38, segs=12, rings=8), at=(-0.18, 0.26, 0.14))
+  | add(sphere(0.30, segs=10, rings=6), at=(0.05, -0.22, 0.22))
+  | mat(name, color=(cr, cg, cb), roughness=0.86)
+
+_leaf = clump("leaf", 0.26, 0.52, 0.17)
+_leaf_light = clump("leaf_light", 0.48, 0.66, 0.26)
+_leaf_dark = clump("leaf_dark", 0.13, 0.34, 0.13)
+
+# Golden-angle spiral on an egg: widest below the middle, still full at the top.
+n_leaf = 60
+ga = 2.399963229728653
+def crown_at(i, spread) = (
+  spread * 2.15 * sqrt(max(0.14, 1 - pow(((i + 0.5) / n_leaf - 0.40) / 0.60, 2))) * cos(ga * i) * (0.84 + 0.30 * rand(i, 1)),
+  spread * 1.98 * sqrt(max(0.14, 1 - pow(((i + 0.5) / n_leaf - 0.40) / 0.60, 2))) * sin(ga * i) * (0.84 + 0.30 * rand(i, 2)),
+  3.40 + 2.75 * (i + 0.5) / n_leaf + 0.10 * (rand(i, 3) - 0.5)
+)
+
+inst(_leaf,
+  at=[crown_at(i, 1.0) for i in range(0, n_leaf, 3)],
+  rot=[(360 * rand(i, 8), 360 * rand(i, 9), 360 * rand(i, 10)) for i in range(0, n_leaf, 3)],
+  scale=[(0.70 + 0.48 * rand(i, 5), 0.66 + 0.48 * rand(i, 6), 0.60 + 0.50 * rand(i, 7)) for i in range(0, n_leaf, 3)],
+  group="tree/leaves",
+  name="leaf")
+inst(_leaf_light,
+  at=[crown_at(i, 1.05) for i in range(1, n_leaf, 3)],
+  rot=[(360 * rand(i, 8), 360 * rand(i, 9), 360 * rand(i, 10)) for i in range(1, n_leaf, 3)],
+  scale=[(0.58 + 0.42 * rand(i, 5), 0.55 + 0.42 * rand(i, 6), 0.52 + 0.40 * rand(i, 7)) for i in range(1, n_leaf, 3)],
+  group="tree/leaves",
+  name="leaf_light")
+inst(_leaf_dark,
+  at=[crown_at(i, 0.62) for i in range(2, n_leaf, 3)],
+  rot=[(360 * rand(i, 8), 360 * rand(i, 9), 360 * rand(i, 10)) for i in range(2, n_leaf, 3)],
+  scale=[(0.78 + 0.40 * rand(i, 5), 0.74 + 0.40 * rand(i, 6), 0.68 + 0.38 * rand(i, 7)) for i in range(2, n_leaf, 3)],
+  group="tree/leaves",
+  name="leaf_dark")
+
+# A leaf mass on each limb tip, using the same yaw/pitch/scale as the limb.
+_puff = sphere(0.50, segs=14, rings=8) | mat("leaf_tip", color=(0.34, 0.58, 0.20), roughness=0.84)
+inst(_puff,
+  at=[tip_at(yaw_low(i), pitch_low(i), scale_low(i), z_low(i), 1.45, 0.95) for i in range(n_low)],
+  rot=[(40 * rand(i, 18), 50 * rand(i, 19), yaw_low(i)) for i in range(n_low)],
+  scale=[(0.72 + 0.28 * rand(i, 23), 0.66 + 0.26 * rand(i, 24), 0.58 + 0.22 * rand(i, 25)) for i in range(n_low)],
+  group="tree/leaves",
+  name="leaf_low")
+inst(_puff,
+  at=[tip_at(yaw_high(i), pitch_high(i), scale_high(i), z_high(i), 1.35, 1.05) for i in range(n_high)],
+  rot=[(40 * rand(i, 28), 50 * rand(i, 29), yaw_high(i)) for i in range(n_high)],
+  scale=[(0.80 + 0.30 * rand(i, 26), 0.75 + 0.28 * rand(i, 27), 0.70 + 0.25 * rand(i, 30)) for i in range(n_high)],
+  group="tree/leaves",
+  name="leaf_high")
+
+ground = revolve([
+  (0.00, 0.12),
+  (0.90, 0.10),
+  (1.80, 0.06),
+  (2.60, 0.02),
+  (3.25, 0.00),
+  (3.25, -0.05),
+  (0.00, -0.05)
+], segs=48)
+  | mat("grass", color=(0.33, 0.50, 0.20), roughness=0.96)
+  | group("tree/ground")
+soil = cone(1.20, 0.62, 0.16, segs=28, z0=0.04)
+  | mat("soil", color=(0.40, 0.27, 0.16), roughness=0.98)
+  | group("tree/ground")
